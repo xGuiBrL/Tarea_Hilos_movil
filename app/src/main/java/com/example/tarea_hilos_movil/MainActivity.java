@@ -36,8 +36,8 @@ public class MainActivity extends AppCompatActivity {
     private ImageView imgSlotB;
 
     // Estado de slots
-    private volatile boolean slotAEnUso = false;
-    private volatile boolean slotBEnUso = false;
+    private volatile boolean slotAEnUso = true;
+    private volatile boolean slotBEnUso = true;
 
     // Concurrencia UI
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -53,11 +53,11 @@ public class MainActivity extends AppCompatActivity {
 
         // Conductores
         conductores = new ArrayList<>(Arrays.asList(
-                new Conductor("Tardio","Suzuki Swift","6453PDF","DISPONIBLE","45364",R.drawable.tardi),
+                new Conductor("Tardio","Suzuki Swift","6453PDF","OCUPADO","45364",R.drawable.tardi),
                 new Conductor("Santiago","Gol","3422SDJF","DISPONIBLE","3453",R.drawable.santiago),
-                new Conductor("Guilherme","Toyota FJ Cruiser","2934JFS","DISPONIBLE","45364",R.drawable.guille),
+                new Conductor("Luifer","Suzuki Swift","7654HJK","OCUPADO","67876",R.drawable.luifer),
                 new Conductor("Andres","Gac","6398HSA","DISPONIBLE","56765",R.drawable.andres),
-                new Conductor("Luifer","Suzuki Swift","7654HJK","DISPONIBLE","67876",R.drawable.luifer)
+                new Conductor("Guilherme","Toyota FJ Cruiser","2934JFS","DISPONIBLE","45364",R.drawable.guille)
         ));
 
         // Referencias UI
@@ -83,6 +83,7 @@ public class MainActivity extends AppCompatActivity {
     // Lógica
 
     private void solicitarCarrera() {
+
         // ¿Queda algún conductor disponible?
         Conductor c = tomarConductorDisponible();
         if (c == null) {
@@ -91,10 +92,10 @@ public class MainActivity extends AppCompatActivity {
         }
 
         // Elegir slot libre (máx 2 a la vez)
-        if (!slotAEnUso) {
+        if (slotAEnUso) {
             int segundos = (int) spnDistancia.getSelectedItem();
             iniciarHiloSlotA(c, segundos);
-        } else if (!slotBEnUso) {
+        } else if (slotBEnUso) {
             int segundos = (int) spnDistancia.getSelectedItem();
             iniciarHiloSlotB(c, segundos);
         } else {
@@ -105,75 +106,166 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void iniciarHiloSlotA(Conductor c, int segundos) {
-        slotAEnUso = true;
+        slotAEnUso = false;
 
         new Thread(() -> {
             int pasos = 100; // progreso 0..100
             int sleepMs = Math.max(20, (segundos * 1000) / pasos);
             int eta = 1 + (int)(Math.random() * 20); // 1-20 minutos
 
-            handler.post(() -> {
-                txtSlotA.setText("Slot A: consultando a " + c.getNombre());
-                pgbSlotA.setProgress(0);
-                imgSlotA.setImageResource(c.getImagen());
-            });
+            for (int z=0; z<conductores.size();z++) {
+                Conductor cd=conductores.get(z);
+                for (int i = 0; i <100 ; i++) {
+                    int progreso=i;
+                    handler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            txtSlotA.setText("Consultando a "+cd.getNombre());
+                            pgbSlotA.setProgress(progreso);
+                            imgSlotA.setImageResource(cd.getImagen());
+                        }
+                    });
+                    try {
+                        Thread.sleep(20);
+                    } catch (InterruptedException e) {
+                        throw new RuntimeException(e);
+                    }
+                }
+
+                if ("DISPONIBLE".equals(cd.getEstado())) {
+                    break;
+                }
+
+            }
+//            handler.post(() -> {
+//                txtSlotA.setText("Slot A: consultando a " + c.getNombre());
+//                pgbSlotA.setProgress(0);
+//                imgSlotA.setImageResource(c.getImagen());
+//            });
 
             for (int i = 1; i <= pasos; i++) {
                 int p = i;
                 handler.post(() -> pgbSlotA.setProgress(p));
                 try { Thread.sleep(sleepMs); } catch (InterruptedException ignored) {}
             }
+            int etaDec=eta;
+            for (int i = 0; i <eta ; i++) {
 
-            handler.post(() -> {
-                txtSlotA.setText(c.getNombre()+" ("+c.getAuto()+" • "+c.getPlaca()+") va en camino. Llega en: "+eta+" min");
-                pgbSlotA.setProgress(100);
-                imgSlotA.setImageResource(c.getImagen());
-            });
-
-            // El conductor queda OCUPADO. Solo liberamos el slot visual.
-            handler.postDelayed(() -> {
-                slotAEnUso = false;
-                if (!existeConductorDisponible()) {
-                    Toast.makeText(MainActivity.this, "Ya no hay conductores disponibles.", Toast.LENGTH_SHORT).show();
+                    etaDec=etaDec-1;
+                int finalEtaDec = etaDec;
+                handler.post(() -> {
+                    txtSlotA.setText(c.getNombre() + " (" + c.getAuto() + " • " + c.getPlaca() + ") va en camino. Llega en: " + finalEtaDec + " min");
+                    imgSlotA.setImageResource(c.getImagen());
+                });
+                try {
+                    Thread.sleep(200);
+                } catch (InterruptedException e) {
+                    throw new RuntimeException(e);
                 }
-            }, 300);
+            }
+            int tiempoFaltante=segundos;
+            for (int i = 0; i <segundos ; i++) {
+                tiempoFaltante=tiempoFaltante-1;
+                int tiempoFaltanaM=tiempoFaltante;
+                int progreso=i;
+                handler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        txtSlotA.setText("Carrera en curso, tiempo pendiente: "+tiempoFaltanaM);
+                        pgbSlotA.setProgress(progreso);
+
+                    }
+                });
+                try {
+                    Thread.sleep(1000);
+                } catch (InterruptedException e) {
+                    throw new RuntimeException(e);
+                }
+
+            }
+            handler.post(new Runnable() {
+                @Override
+                public void run() {
+                 txtSlotA.setText("Carrera Finalizada");
+                 pgbSlotA.setProgress(100);
+                 c.setEstado("DISPONIBLE");
+                }
+            });
+            slotAEnUso = true;
         }).start();
     }
 
     private void iniciarHiloSlotB(Conductor c, int segundos) {
-        slotBEnUso = true;
+        slotBEnUso = false;
 
         new Thread(() -> {
-            int pasos = 100;
+            int pasos = 100; // progreso 0..100
             int sleepMs = Math.max(20, (segundos * 1000) / pasos);
-            int eta = 1 + (int)(Math.random() * 20);
+            int eta = 1 + (int) (Math.random() * 20); // 1-20 minutos
 
-            handler.post(() -> {
-                txtSlotB.setText("Slot B: consultando a " + c.getNombre());
-                pgbSlotB.setProgress(0);
-                imgSlotB.setImageResource(c.getImagen());
-            });
+            // Fase 1: animación consultando a cada conductor (igual que Slot A)
+            for (int z = 0; z < conductores.size(); z++) {
+                Conductor cd = conductores.get(z);
+                for (int i = 0; i < 100; i++) {
+                    int progreso = i;
+                    handler.post(() -> {
+                        txtSlotB.setText("Consultando a " + cd.getNombre());
+                        pgbSlotB.setProgress(progreso);
+                        imgSlotB.setImageResource(cd.getImagen());
+                    });
+                    try { Thread.sleep(20); } catch (InterruptedException e) { throw new RuntimeException(e); }
+                }
+                if ("DISPONIBLE".equals(cd.getEstado())) {
+                    break;
+                }
+            }
 
+            // Progreso de consulta del slot
             for (int i = 1; i <= pasos; i++) {
                 int p = i;
                 handler.post(() -> pgbSlotB.setProgress(p));
                 try { Thread.sleep(sleepMs); } catch (InterruptedException ignored) {}
             }
 
+            // Fase 2: ETA regresiva (simulada)
+            int etaDec = eta;
+            for (int i = 0; i < eta; i++) {
+                etaDec = etaDec - 1;
+                int finalEtaDec = etaDec;
+                handler.post(() -> {
+                    txtSlotB.setText(
+                            c.getNombre() + " (" + c.getAuto() + " • " + c.getPlaca() +
+                                    ") va en camino. Llega en: " + finalEtaDec + " min"
+                    );
+                    imgSlotB.setImageResource(c.getImagen());
+                });
+                try { Thread.sleep(200); } catch (InterruptedException e) { throw new RuntimeException(e); }
+            }
+
+            // Fase 3: carrera en curso (segundos seleccionados)
+            int tiempoFaltante = segundos;
+            for (int i = 0; i < segundos; i++) {
+                tiempoFaltante = tiempoFaltante - 1;
+                int tiempoFaltanteM = tiempoFaltante;
+                int progreso = i; // mismo criterio que Slot A
+                handler.post(() -> {
+                    txtSlotB.setText("Carrera en curso, tiempo pendiente: " + tiempoFaltanteM);
+                    pgbSlotB.setProgress(progreso);
+                });
+                try { Thread.sleep(1000); } catch (InterruptedException e) { throw new RuntimeException(e); }
+            }
+
+            // Fase 4: finalizar
             handler.post(() -> {
-                txtSlotB.setText(c.getNombre()+" ("+c.getAuto()+" • "+c.getPlaca()+") va en camino. Llega en: "+eta+" min");
+                txtSlotB.setText("Carrera Finalizada");
                 pgbSlotB.setProgress(100);
-                imgSlotB.setImageResource(c.getImagen());
+                c.setEstado("DISPONIBLE");
             });
 
-            handler.postDelayed(() -> {
-                slotBEnUso = false;
-                if (!existeConductorDisponible()) {
-                    Toast.makeText(MainActivity.this, "Ya no hay conductores disponibles.", Toast.LENGTH_SHORT).show();
-                }
-            }, 300);
+            slotBEnUso = true;
         }).start();
     }
+
 
     //Manejo de estado de conductores
     private  Conductor tomarConductorDisponible() {
